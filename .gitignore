@@ -1,0 +1,49 @@
+# === Build artifacts ===
+nacrith-cpp/build*/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# === Model files (too large for git) ===
+*.gguf
+Nacrith-GPU/smollm2-135m-hf/
+
+# === Python ===
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+Nacrith-GPU/venv/
+.venv/
+
+# === Test data (large text files) ===
+nacrith-cpp/testfile/
+
+# === OHOS SDK (5+ GB) ===
+ohos-sdk/
+
+# === Compressed outputs ===
+*.nc
+
+# === OS files ===
+.DS_Store
+Thumbs.db
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === Misc ===
+*.log
+.ipynb_checkpoints/
+Nacrith-GPU/alice29_restored.txt
+Nacrith-GPU/test_restored.txt
+Nacrith-GPU/test_input.txt
+Nacrith-GPU/test_chinese.txt
+Nacrith-GPU/alice29.txt
