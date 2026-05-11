@@ -284,7 +284,36 @@ Three subcommands: `compress`, `decompress`, `benchmark`. Auto-detects text vs b
 
 ## 5. C/C++ port (`nacrith-cpp/`) — module-by-module
 
-The C/C++ port targets **on-device deployment**: embedded systems, mobile (HarmonyOS arm64), and any environment that can't ship a Python runtime. It's a structural mirror of the Python code with the same wire format (NC07 single-stream variant).
+### 5.0 Why this port exists — and why it's not GPU-tied
+
+The Python implementation in `Nacrith-GPU/` is excellent for research and for workstations with a CUDA or Metal GPU, but it has two structural limitations that block real deployment:
+
+1. **It carries a Python runtime.** The model, tokenizer (HuggingFace `tokenizers`), numpy, `llama-cpp-python`, plus Python itself. Several hundred MB before you write a line of compression code. Embedded targets (HarmonyOS, automotive infotainment, secure enclaves, set-top boxes) cannot afford this, or simply forbid interpreted runtimes.
+2. **The "GPU" in the name is read as a hard requirement.** People assume Nacrith-GPU *needs* a GPU. The Python code does technically fall back to CPU via `llama-cpp-python`, but the parallel multi-worker design assumes VRAM detection via `nvidia-smi`, the optimizations are tuned for GPU throughput, and the practical user expectation is "I need a GPU to run this."
+
+`nacrith-cpp/` exists to fix both: **a self-contained, static-linkable C/C++ library that runs on whatever the device has**, with no Python and no GPU assumption. Same compression algorithm, same wire-level math, packaged as `libnacrith.a` (or a CLI binary) you can drop into an Android/HarmonyOS NDK module, a Linux daemon, or a macOS app.
+
+**It is not "CPU only" — it is "backend-agnostic."** The same source compiles to four execution paths, selected at CMake time:
+
+| Build flag | Backend | Typical target |
+|------------|---------|----------------|
+| `-DGGML_METAL=ON` | Apple Metal GPU | macOS, iOS |
+| `-DGGML_CUDA=ON` | NVIDIA CUDA | Linux workstation, server |
+| `-DGGML_VULKAN=ON` | Vulkan GPU | Cross-vendor GPU (Android, Linux) |
+| *(no flag)* | CPU only (SIMD: AVX2, NEON) | HarmonyOS arm64, embedded, ARM SBCs |
+
+The code's `mparams.n_gpu_layers = 99` (in `src/compressor.cpp`) asks llama.cpp to offload all layers to GPU **if** the backend is built in; on a CPU-only build, the flag is a silent no-op and inference runs on the CPU SIMD path. **No code changes are needed to switch targets — only CMake flags.**
+
+This is the design contract:
+
+- **CPU is a first-class target, not a fallback.** The HarmonyOS arm64 cross-compile path (`-DOHOS_ARCH=arm64-v8a -DGGML_OPENMP=OFF`) is the canonical embedded build — it produces a working `libnacrith.a` that runs SmolLM2-135M entirely on ARM NEON at ~10-50 tok/s on a phone-class SoC.
+- **No Python anywhere.** Tokenization uses llama.cpp's `llama_tokenize` / `llama_detokenize` directly. Encoding detection uses libc `iconv`. No `tokenizers` library, no `numpy`.
+- **Single static library.** `libnacrith.a` is the deliverable. Link it into a HarmonyOS NAPI native module, expose `nacrith_compress` / `nacrith_decompress` to ArkTS, ship.
+- **Stable C ABI.** `include/nacrith.h` is plain C (extern "C" guarded), so the library is callable from any language with FFI — C, C++, Rust, Swift, Java/Kotlin (JNI), ArkTS (NAPI), Go (cgo), Python (`ctypes` if anyone really wants to).
+
+So when someone asks "is nacrith-cpp the CPU version?", the precise answer is: **it's the version that can run on CPU, but doesn't have to.** On a Mac with Metal it will use Metal; on a HarmonyOS phone it will use NEON; on a Linux box with `GGML_CUDA=ON` it will use CUDA. The point of the port is *portability* — both in the architectural sense (any backend) and the deployment sense (no runtime).
+
+The rest of this section is a structural mirror of the Python code, file by file. The wire format produced is **NC07** (single-stream text).
 
 ### 5.1 `include/nacrith.h` — Public C API
 
