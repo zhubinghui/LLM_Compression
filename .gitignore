@@ -28,6 +28,12 @@ ohos-sdk/
 # === Compressed outputs ===
 *.nc
 
+# === Claude Code (kept local only) ===
+CLAUDE.md
+**/CLAUDE.md
+.claude/
+**/.claude/
+
 # === OS files ===
 .DS_Store
 Thumbs.db
